@@ -1,0 +1,6 @@
+obj_dir/
+dump.vcd
+*.o
+*.d
+VDA_FIR
+*.log
