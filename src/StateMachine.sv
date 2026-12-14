@@ -23,41 +23,36 @@ module StateMachine (
 
     state_t state;
 
-    logic signed [34:0] high_sum;
-    logic signed [34:0] high_extended;
-    logic signed [34:0] low_extended;
-    logic signed [34:0] correction;
-
-    assign correction = lut_first;
-
-    assign high_extended = high_sum <<< 8;
-    assign low_extended  = da_result;
-
-    always_comb begin
-        sample_result =
-            high_extended + low_extended + correction;
-    end
+    logic signed [34:0] acc;
 
     always_ff @(posedge clk) begin
         if (reset) begin
-            state    <= IDLE;
-            high_sum <= 35'sd0;
+            state <= IDLE;
+            acc   <= 35'sd0;
         end else begin
             case (state)
                 IDLE:       state <= LOAD;
                 LOAD:       state <= PROCESS_HI;
-                PROCESS_HI: state <= PROCESS_LO;
-
-                PROCESS_LO: begin
-                    high_sum <= da_result;
-                    state    <= OUTPUT;
+                
+                PROCESS_HI: begin
+                    acc   <= lut_first;  
+                    state <= PROCESS_LO;
                 end
 
-                OUTPUT: state <= LOAD;
+                PROCESS_LO: begin
+                    acc   <= acc + (da_result <<< 8); 
+                    state <= OUTPUT;
+                end
 
-                default: state <= IDLE;
+                OUTPUT:     state <= LOAD;
+
+                default:    state <= IDLE;
             endcase
         end
+    end
+
+    always_comb begin
+        sample_result = acc + da_result;  
     end
 
     always_comb begin
@@ -67,26 +62,11 @@ module StateMachine (
         sample_valid = 1'b0;
 
         case (state)
-            LOAD: begin
-                fir_we = 1'b1;
-            end
-
-            PROCESS_HI: begin
-                da_en      = 1'b1;
-                addr_group = 1'b1;
-            end
-
-            PROCESS_LO: begin
-                da_en      = 1'b1;
-                addr_group = 1'b0;
-            end
-
-            OUTPUT: begin
-                sample_valid = 1'b1;
-            end
-
-            default: begin
-            end
+            LOAD:        fir_we     = 1'b1;
+            PROCESS_HI:  begin da_en = 1'b1; addr_group = 1'b1; end
+            PROCESS_LO:  begin da_en = 1'b1; addr_group = 1'b0; end
+            OUTPUT:      sample_valid = 1'b1;
+            default:     ;
         endcase
     end
 
